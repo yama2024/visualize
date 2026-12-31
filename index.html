@@ -1909,10 +1909,15 @@
                 const dateMatch = line.match(/(\d{4})[-年](\d{1,2})[-月](\d{1,2})/g);
                 let taskName;
                 if (/[(（]/.test(line)) {
-                    // 「タイトル: タスク名(...)」形式ではタイトル接頭辞を落とす
                     const beforeParen = line.split(/[(（]/)[0];
-                    const segs = beforeParen.split(/[:：]/);
-                    taskName = sanitizeMermaidText(segs[segs.length - 1].trim());
+                    if (/(\d{4})[-年](\d{1,2})[-月](\d{1,2})/.test(beforeParen)) {
+                        // 「タスク名: 期間（注記）」形式では括弧は末尾の注記なのでコロン前がタスク名
+                        taskName = sanitizeMermaidText(beforeParen.split(/[:：]/)[0].trim());
+                    } else {
+                        // 「タイトル: タスク名(...)」形式ではタイトル接頭辞を落とす
+                        const segs = beforeParen.split(/[:：]/);
+                        taskName = sanitizeMermaidText(segs[segs.length - 1].trim());
+                    }
                 } else {
                     taskName = sanitizeMermaidText(line.split(/[:(（]/)[0].trim());
                 }
