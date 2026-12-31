@@ -354,7 +354,9 @@
             min-width: 100%;
             min-height: 100%;
             transition: transform 0.2s ease;
-            transform-origin: center center;
+            /* 左上起点で拡大し、はみ出した分をスクロールで辿れるようにする */
+            /* （中心起点だと上半分・左半分がスクロール不可能な領域に出てクリップされる） */
+            transform-origin: top left;
         }
 
         .zoom-controls {
@@ -1910,12 +1912,9 @@
                         mermaidCode += `    ${taskName} :${today}, 30d\n`;
                         hasValidTask = true;
                     }
-                } else if (taskName && taskName.length > 2) {
-                    // タスク名のみの場合
-                    const today = new Date().toISOString().split('T')[0];
-                    mermaidCode += `    ${taskName} :${today}, 14d\n`;
-                    hasValidTask = true;
                 }
+                // 日付も期間表現もない単なる説明文はタスクにしない
+                // （タイトル行などが「今日開始14日」の余計なタスクになるのを防ぐ）
             });
 
             // タスクがない場合はサンプルを追加
@@ -2120,7 +2119,7 @@
         }
 
         // 履歴から読み込む
-        function loadFromHistory(id) {
+        async function loadFromHistory(id) {
             const history = loadHistory();
             const item = history.find(h => h.id === id);
 
@@ -2137,8 +2136,13 @@
                     }
                 });
 
-                // 図を再生成
-                visualize();
+                // 図を再生成（復元時は履歴を重複保存しない）
+                isRestoringFromHistory = true;
+                try {
+                    await visualize();
+                } finally {
+                    isRestoringFromHistory = false;
+                }
 
                 showToast('📚 履歴から復元しました', 'success');
             }
@@ -2232,9 +2236,9 @@
                 document.getElementById('zoomControls').classList.add('show');
                 showToast('✅ 図の生成に成功しました！', 'success');
 
-                // 履歴に保存
+                // 履歴に保存（履歴からの復元時は重複保存しない）
                 const svgElement = document.querySelector('.output-area svg');
-                if (svgElement) {
+                if (svgElement && !isRestoringFromHistory) {
                     const svgContent = svgElement.outerHTML;
                     saveToHistory(input, mermaidCode, currentDiagramType, svgContent);
                 }
@@ -2468,6 +2472,8 @@
 
         let currentZoom = 1.0;
         let isDragging = false;
+        // 履歴復元による再生成時は履歴を重複保存しないためのフラグ
+        let isRestoringFromHistory = false;
         let startX, startY, scrollLeft, scrollTop;
 
         // タッチジェスチャー用変数
