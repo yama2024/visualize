@@ -1930,9 +1930,12 @@
                 }
                 // 残った括弧や日付はタスク名に含めない（日付先行型は後ろの名前を使う）
                 const nameParts = rawName.replace(/[()（）]/g, '').split(/\d{4}[-年]\d{1,2}[-月]\d{1,2}/);
-                const pickedName = (nameParts[0].trim() || nameParts[nameParts.length - 1].trim())
-                    .replace(/^[からまで〜～\s]+/, '');
-                const taskName = sanitizeMermaidText(pickedName);
+                const leadingName = nameParts[0].trim();
+                // 日付先行の場合は後ろの部分を使い、期間の助詞を落とす
+                // （先頭の名前には助詞除去を適用しない: 「まちづくり」「からだ」などを削らないため）
+                const trailingName = nameParts[nameParts.length - 1].trim()
+                    .replace(/^(?:から|まで|〜|～|\s)+/, '');
+                const taskName = sanitizeMermaidText(leadingName || trailingName);
 
                 if (dateMatch && dateMatch.length >= 2) {
                     // 開始日と終了日がある場合
