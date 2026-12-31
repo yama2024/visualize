@@ -1883,16 +1883,16 @@
             mermaidCode += '    title プロジェクトスケジュール\n';
             mermaidCode += '    dateFormat YYYY-MM-DD\n';
 
-            // カンマ区切りで複数タスクを1行に書けるようにする（例: 要件定義(...), 設計(...)）
-            // ただし括弧内のカンマ（例: (2024-01-01, 2024-01-15)）は分割しない
-            // （句点・読点・改行は括弧内でも分割する: 閉じ括弧忘れで後続タスクが消えるのを防ぐ）
+            // カンマ・読点区切りで複数タスクを1行に書けるようにする（例: 要件定義(...), 設計(...)）
             const lines = [];
             let parenDepth = 0;
             let currentLine = '';
             for (const ch of text) {
                 if (ch === '(' || ch === '（') parenDepth++;
                 else if (ch === ')' || ch === '）') parenDepth = Math.max(0, parenDepth - 1);
-                if (/[。、\n]/.test(ch) || (parenDepth === 0 && /[,，]/.test(ch))) {
+                // 句点・改行は括弧内でも分割する（閉じ括弧忘れで後続タスクが消えるのを防ぐ）。
+                // カンマ・読点は期間の区切りに使われることがあるため括弧内では分割しない
+                if (/[。\n]/.test(ch) || (parenDepth === 0 && /[、,，]/.test(ch))) {
                     lines.push(currentLine);
                     currentLine = '';
                 } else {
