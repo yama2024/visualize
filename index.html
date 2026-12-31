@@ -1937,13 +1937,13 @@
                     .replace(/^(?:から|まで|〜|～|\s)+/, '');
                 const taskName = sanitizeMermaidText(leadingName || trailingName);
 
-                if (dateMatch && dateMatch.length >= 2) {
+                if (taskName && dateMatch && dateMatch.length >= 2) {
                     // 開始日と終了日がある場合
                     const start = dateMatch[0].replace(/[年月]/g, '-').replace(/日/g, '');
                     const end = dateMatch[1].replace(/[年月]/g, '-').replace(/日/g, '');
                     mermaidCode += `    ${taskName} :${start}, ${end}\n`;
                     hasValidTask = true;
-                } else if (dateMatch && dateMatch.length === 1) {
+                } else if (taskName && dateMatch && dateMatch.length === 1) {
                     // 開始日のみの場合は14日間をデフォルトに
                     const start = dateMatch[0].replace(/[年月]/g, '-').replace(/日/g, '');
                     mermaidCode += `    ${taskName} :${start}, 14d\n`;
