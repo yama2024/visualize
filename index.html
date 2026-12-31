@@ -1884,7 +1884,21 @@
             mermaidCode += '    dateFormat YYYY-MM-DD\n';
 
             // カンマ区切りで複数タスクを1行に書けるようにする（例: 要件定義(...), 設計(...)）
-            const lines = text.split(/[。、\n,，]/);
+            // ただし括弧内の区切り文字（例: (2024-01-01, 2024-01-15)）では分割しない
+            const lines = [];
+            let parenDepth = 0;
+            let currentLine = '';
+            for (const ch of text) {
+                if (ch === '(' || ch === '（') parenDepth++;
+                else if (ch === ')' || ch === '）') parenDepth = Math.max(0, parenDepth - 1);
+                if (parenDepth === 0 && /[。、\n,，]/.test(ch)) {
+                    lines.push(currentLine);
+                    currentLine = '';
+                } else {
+                    currentLine += ch;
+                }
+            }
+            lines.push(currentLine);
             let hasValidTask = false;
 
             lines.forEach(line => {
