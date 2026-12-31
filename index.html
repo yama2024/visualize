@@ -1883,7 +1883,8 @@
             mermaidCode += '    title プロジェクトスケジュール\n';
             mermaidCode += '    dateFormat YYYY-MM-DD\n';
 
-            const lines = text.split(/[。、\n]/);
+            // カンマ区切りで複数タスクを1行に書けるようにする（例: 要件定義(...), 設計(...)）
+            const lines = text.split(/[。、\n,，]/);
             let hasValidTask = false;
 
             lines.forEach(line => {
@@ -1892,7 +1893,15 @@
 
                 // 日付パターンを検出（YYYY-MM-DD または YYYY年MM月DD日）
                 const dateMatch = line.match(/(\d{4})[-年](\d{1,2})[-月](\d{1,2})/g);
-                let taskName = sanitizeMermaidText(line.split(/[:(（]/)[0].trim());
+                let taskName;
+                if (/[(（]/.test(line)) {
+                    // 「タイトル: タスク名(...)」形式ではタイトル接頭辞を落とす
+                    const beforeParen = line.split(/[(（]/)[0];
+                    const segs = beforeParen.split(/[:：]/);
+                    taskName = sanitizeMermaidText(segs[segs.length - 1].trim());
+                } else {
+                    taskName = sanitizeMermaidText(line.split(/[:(（]/)[0].trim());
+                }
 
                 if (dateMatch && dateMatch.length >= 2) {
                     // 開始日と終了日がある場合
