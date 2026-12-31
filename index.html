@@ -1895,6 +1895,9 @@
                 if (/[。\n]/.test(ch) || (parenDepth === 0 && /[、,，]/.test(ch))) {
                     lines.push(currentLine);
                     currentLine = '';
+                    // 改行は期間をまたがないので括弧の深さをリセットする
+                    // （閉じ括弧忘れで後続行の区切りが無効になるのを防ぐ）
+                    if (ch === '\n') parenDepth = 0;
                 } else {
                     currentLine += ch;
                 }
