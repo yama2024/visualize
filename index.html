@@ -1940,29 +1940,37 @@
             let totalPercentage = 0;
 
             lines.forEach(line => {
-                // パーセント表記を検出
-                const percentMatch = line.match(/(\d+(?:\.\d+)?)\s*[%％]/);
-                // コロン区切りの数値を検出
-                const colonNumberMatch = line.match(/[:：]\s*(\d+(?:\.\d+)?)/);
+                // カンマ区切りで複数項目を1行に書けるようにする（例: 製品A 40%, 製品B 30%）
+                line.split(/[,，]/).forEach(item => {
+                    // パーセント表記を検出
+                    const percentMatch = item.match(/(\d+(?:\.\d+)?)\s*[%％]/);
+                    // コロン区切りの数値を検出
+                    const colonNumberMatch = item.match(/[:：]\s*(\d+(?:\.\d+)?)/);
 
-                if (percentMatch) {
-                    const value = parseFloat(percentMatch[1]);
-                    const label = sanitizeMermaidText(
-                        line.replace(/\d+(?:\.\d+)?\s*[%％]/, '').trim()
-                    );
-                    if (label && value > 0) {
-                        dataPoints.push({ label, value });
-                        totalPercentage += value;
+                    if (percentMatch) {
+                        const value = parseFloat(percentMatch[1]);
+                        let labelText = item.replace(/\d+(?:\.\d+)?\s*[%％]/, '').trim();
+                        // コロンを含む場合は項目名部分のみを採用
+                        // （「売上構成: 製品A」→「製品A」、「製品A:」→「製品A」）
+                        if (/[:：]/.test(labelText)) {
+                            const parts = labelText.split(/[:：]/);
+                            labelText = parts[parts.length - 1].trim() || parts[0].trim();
+                        }
+                        const label = sanitizeMermaidText(labelText);
+                        if (label && value > 0) {
+                            dataPoints.push({ label, value });
+                            totalPercentage += value;
+                        }
+                    } else if (colonNumberMatch) {
+                        const value = parseFloat(colonNumberMatch[1]);
+                        const parts = item.split(/[:：]/);
+                        const label = sanitizeMermaidText(parts[0].trim());
+                        if (label && value > 0) {
+                            dataPoints.push({ label, value });
+                            totalPercentage += value;
+                        }
                     }
-                } else if (colonNumberMatch) {
-                    const value = parseFloat(colonNumberMatch[1]);
-                    const parts = line.split(/[:：]/);
-                    const label = sanitizeMermaidText(parts[0].trim());
-                    if (label && value > 0) {
-                        dataPoints.push({ label, value });
-                        totalPercentage += value;
-                    }
-                }
+                });
             });
 
             // データポイントを出力
