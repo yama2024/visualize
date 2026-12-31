@@ -1937,6 +1937,7 @@
 
             const lines = text.split(/[。、\n]/);
             const dataPoints = [];
+            const entries = [];
             let totalPercentage = 0;
 
             lines.forEach(line => {
@@ -1950,18 +1951,17 @@
 
                     if (percentMatch) {
                         const value = parseFloat(percentMatch[1]);
-                        let labelText = item.replace(/\d+(?:\.\d+)?\s*[%％]/, '').trim()
+                        const rawLabel = item.replace(/\d+(?:\.\d+)?\s*[%％]/, '').trim()
                             .replace(/^[,，]+|[,，]+$/g, '').trim();
-                        // コロンを含む場合は項目名部分のみを採用
+                        // コロンを含む場合は項目名部分を短縮候補にする
                         // （「売上構成: 製品A」→「製品A」、「製品A:」→「製品A」）
-                        if (/[:：]/.test(labelText)) {
-                            const parts = labelText.split(/[:：]/);
-                            labelText = parts[parts.length - 1].trim() || parts[0].trim();
+                        let shortLabel = rawLabel;
+                        if (/[:：]/.test(rawLabel)) {
+                            const parts = rawLabel.split(/[:：]/);
+                            shortLabel = parts[parts.length - 1].trim() || parts[0].trim();
                         }
-                        const label = sanitizeMermaidText(labelText);
-                        if (label && value > 0) {
-                            dataPoints.push({ label, value });
-                            totalPercentage += value;
+                        if (rawLabel && value > 0) {
+                            entries.push({ rawLabel, shortLabel, value });
                         }
                     } else if (colonNumberMatch) {
                         const value = parseFloat(colonNumberMatch[1]);
@@ -1973,6 +1973,21 @@
                         }
                     }
                 });
+            });
+
+            // 短縮後のラベルが重複する場合は元のラベルを使う
+            // （「国内: 直販」「海外: 直販」が共に「直販」になり片方が消えるのを防ぐ）
+            const shortLabelCount = {};
+            entries.forEach(e => {
+                shortLabelCount[e.shortLabel] = (shortLabelCount[e.shortLabel] || 0) + 1;
+            });
+            entries.forEach(e => {
+                const useShort = e.shortLabel && shortLabelCount[e.shortLabel] === 1;
+                const label = sanitizeMermaidText(useShort ? e.shortLabel : e.rawLabel);
+                if (label) {
+                    dataPoints.push({ label, value: e.value });
+                    totalPercentage += e.value;
+                }
             });
 
             // データポイントを出力
