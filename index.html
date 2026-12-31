@@ -1941,7 +1941,8 @@
 
             lines.forEach(line => {
                 // カンマ区切りで複数項目を1行に書けるようにする（例: 製品A 40%, 製品B 30%）
-                line.split(/[,，]/).forEach(item => {
+                // ただし「国内,60%」のように項目名と値の間のカンマでは分割しない
+                line.split(/[,，](?!\s*\d)/).forEach(item => {
                     // パーセント表記を検出
                     const percentMatch = item.match(/(\d+(?:\.\d+)?)\s*[%％]/);
                     // コロン区切りの数値を検出
@@ -1949,7 +1950,8 @@
 
                     if (percentMatch) {
                         const value = parseFloat(percentMatch[1]);
-                        let labelText = item.replace(/\d+(?:\.\d+)?\s*[%％]/, '').trim();
+                        let labelText = item.replace(/\d+(?:\.\d+)?\s*[%％]/, '').trim()
+                            .replace(/^[,，]+|[,，]+$/g, '').trim();
                         // コロンを含む場合は項目名部分のみを採用
                         // （「売上構成: 製品A」→「製品A」、「製品A:」→「製品A」）
                         if (/[:：]/.test(labelText)) {
