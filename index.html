@@ -1884,14 +1884,15 @@
             mermaidCode += '    dateFormat YYYY-MM-DD\n';
 
             // カンマ区切りで複数タスクを1行に書けるようにする（例: 要件定義(...), 設計(...)）
-            // ただし括弧内の区切り文字（例: (2024-01-01, 2024-01-15)）では分割しない
+            // ただし括弧内のカンマ（例: (2024-01-01, 2024-01-15)）は分割しない
+            // （句点・読点・改行は括弧内でも分割する: 閉じ括弧忘れで後続タスクが消えるのを防ぐ）
             const lines = [];
             let parenDepth = 0;
             let currentLine = '';
             for (const ch of text) {
                 if (ch === '(' || ch === '（') parenDepth++;
                 else if (ch === ')' || ch === '）') parenDepth = Math.max(0, parenDepth - 1);
-                if (parenDepth === 0 && /[。、\n,，]/.test(ch)) {
+                if (/[。、\n]/.test(ch) || (parenDepth === 0 && /[,，]/.test(ch))) {
                     lines.push(currentLine);
                     currentLine = '';
                 } else {
@@ -1907,20 +1908,27 @@
 
                 // 日付パターンを検出（YYYY-MM-DD または YYYY年MM月DD日）
                 const dateMatch = line.match(/(\d{4})[-年](\d{1,2})[-月](\d{1,2})/g);
-                let taskName;
+                let rawName;
                 if (/[(（]/.test(line)) {
                     const beforeParen = line.split(/[(（]/)[0];
                     if (/(\d{4})[-年](\d{1,2})[-月](\d{1,2})/.test(beforeParen)) {
                         // 「タスク名: 期間（注記）」形式では括弧は末尾の注記なのでコロン前がタスク名
-                        taskName = sanitizeMermaidText(beforeParen.split(/[:：]/)[0].trim());
-                    } else {
+                        rawName = beforeParen.split(/[:：]/)[0];
+                    } else if (beforeParen.trim()) {
                         // 「タイトル: タスク名(...)」形式ではタイトル接頭辞を落とす
                         const segs = beforeParen.split(/[:：]/);
-                        taskName = sanitizeMermaidText(segs[segs.length - 1].trim());
+                        rawName = segs[segs.length - 1];
+                    } else {
+                        // 行頭の孤立した開き括弧は無視する
+                        rawName = line;
                     }
                 } else {
-                    taskName = sanitizeMermaidText(line.split(/[:(（]/)[0].trim());
+                    rawName = line.split(/[:(（]/)[0];
                 }
+                // 残った括弧や日付はタスク名に含めない
+                const taskName = sanitizeMermaidText(
+                    rawName.replace(/[()（）]/g, '').split(/\d{4}[-年]\d{1,2}[-月]\d{1,2}/)[0].trim()
+                );
 
                 if (dateMatch && dateMatch.length >= 2) {
                     // 開始日と終了日がある場合
