@@ -1949,8 +1949,9 @@
                     mermaidCode += `    ${taskName} :${start}, 14d\n`;
                     hasValidTask = true;
                 } else if (/から|まで|～|〜/.test(line)) {
-                    // 期間表現がある場合（助詞・波線だけの行はタスクにしない）
-                    if (taskName && !/^[からまで〜～\s]+$/.test(taskName)) {
+                    // 期間表現がある場合（助詞・波線だけの行はタスクにしない。
+                    // 単語単位で判定する: 「かま」「まま」などは除外しない）
+                    if (taskName && !/^(?:から|まで|〜|～|\s)+$/.test(taskName)) {
                         const today = new Date().toISOString().split('T')[0];
                         mermaidCode += `    ${taskName} :${today}, 30d\n`;
                         hasValidTask = true;
