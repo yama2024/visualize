@@ -354,7 +354,9 @@
             min-width: 100%;
             min-height: 100%;
             transition: transform 0.2s ease;
-            transform-origin: center center;
+            /* 左上起点で拡大し、はみ出した分をスクロールで辿れるようにする */
+            /* （中心起点だと上半分・左半分がスクロール不可能な領域に出てクリップされる） */
+            transform-origin: top left;
         }
 
         .zoom-controls {
@@ -1881,7 +1883,26 @@
             mermaidCode += '    title プロジェクトスケジュール\n';
             mermaidCode += '    dateFormat YYYY-MM-DD\n';
 
-            const lines = text.split(/[。、\n]/);
+            // カンマ・読点区切りで複数タスクを1行に書けるようにする（例: 要件定義(...), 設計(...)）
+            const lines = [];
+            let parenDepth = 0;
+            let currentLine = '';
+            for (const ch of text) {
+                if (ch === '(' || ch === '（') parenDepth++;
+                else if (ch === ')' || ch === '）') parenDepth = Math.max(0, parenDepth - 1);
+                // 句点・改行は括弧内でも分割する（閉じ括弧忘れで後続タスクが消えるのを防ぐ）。
+                // カンマ・読点は期間の区切りに使われることがあるため括弧内では分割しない
+                if (/[。\n]/.test(ch) || (parenDepth === 0 && /[、,，]/.test(ch))) {
+                    lines.push(currentLine);
+                    currentLine = '';
+                    // 改行は期間をまたがないので括弧の深さをリセットする
+                    // （閉じ括弧忘れで後続行の区切りが無効になるのを防ぐ）
+                    if (ch === '\n') parenDepth = 0;
+                } else {
+                    currentLine += ch;
+                }
+            }
+            lines.push(currentLine);
             let hasValidTask = false;
 
             lines.forEach(line => {
@@ -1890,32 +1911,54 @@
 
                 // 日付パターンを検出（YYYY-MM-DD または YYYY年MM月DD日）
                 const dateMatch = line.match(/(\d{4})[-年](\d{1,2})[-月](\d{1,2})/g);
-                let taskName = sanitizeMermaidText(line.split(/[:(（]/)[0].trim());
+                let rawName;
+                if (/[(（]/.test(line)) {
+                    const beforeParen = line.split(/[(（]/)[0];
+                    if (/(\d{4})[-年](\d{1,2})[-月](\d{1,2})/.test(beforeParen)) {
+                        // 「タスク名: 期間（注記）」形式では括弧は末尾の注記なのでコロン前がタスク名
+                        rawName = beforeParen.split(/[:：]/)[0];
+                    } else if (beforeParen.trim()) {
+                        // 「タイトル: タスク名(...)」形式ではタイトル接頭辞を落とす
+                        const segs = beforeParen.split(/[:：]/);
+                        rawName = segs[segs.length - 1];
+                    } else {
+                        // 行頭の孤立した開き括弧は無視する
+                        rawName = line;
+                    }
+                } else {
+                    rawName = line.split(/[:(（]/)[0];
+                }
+                // 残った括弧や日付はタスク名に含めない（日付先行型は後ろの名前を使う）
+                const nameParts = rawName.replace(/[()（）]/g, '').split(/\d{4}[-年]\d{1,2}[-月]\d{1,2}/);
+                const leadingName = nameParts[0].trim();
+                // 日付先行の場合は後ろの部分を使い、期間の助詞を落とす
+                // （先頭の名前には助詞除去を適用しない: 「まちづくり」「からだ」などを削らないため）
+                const trailingName = nameParts[nameParts.length - 1].trim()
+                    .replace(/^(?:から|まで|〜|～|\s)+/, '');
+                const taskName = sanitizeMermaidText(leadingName || trailingName);
 
-                if (dateMatch && dateMatch.length >= 2) {
+                if (taskName && dateMatch && dateMatch.length >= 2) {
                     // 開始日と終了日がある場合
                     const start = dateMatch[0].replace(/[年月]/g, '-').replace(/日/g, '');
                     const end = dateMatch[1].replace(/[年月]/g, '-').replace(/日/g, '');
                     mermaidCode += `    ${taskName} :${start}, ${end}\n`;
                     hasValidTask = true;
-                } else if (dateMatch && dateMatch.length === 1) {
+                } else if (taskName && dateMatch && dateMatch.length === 1) {
                     // 開始日のみの場合は14日間をデフォルトに
                     const start = dateMatch[0].replace(/[年月]/g, '-').replace(/日/g, '');
                     mermaidCode += `    ${taskName} :${start}, 14d\n`;
                     hasValidTask = true;
                 } else if (/から|まで|～|〜/.test(line)) {
-                    // 期間表現がある場合
-                    if (taskName) {
+                    // 期間表現がある場合（助詞・波線だけの行はタスクにしない。
+                    // 単語単位で判定する: 「かま」「まま」などは除外しない）
+                    if (taskName && !/^(?:から|まで|〜|～|\s)+$/.test(taskName)) {
                         const today = new Date().toISOString().split('T')[0];
                         mermaidCode += `    ${taskName} :${today}, 30d\n`;
                         hasValidTask = true;
                     }
-                } else if (taskName && taskName.length > 2) {
-                    // タスク名のみの場合
-                    const today = new Date().toISOString().split('T')[0];
-                    mermaidCode += `    ${taskName} :${today}, 14d\n`;
-                    hasValidTask = true;
                 }
+                // 日付も期間表現もない単なる説明文はタスクにしない
+                // （タイトル行などが「今日開始14日」の余計なタスクになるのを防ぐ）
             });
 
             // タスクがない場合はサンプルを追加
@@ -2120,7 +2163,7 @@
         }
 
         // 履歴から読み込む
-        function loadFromHistory(id) {
+        async function loadFromHistory(id) {
             const history = loadHistory();
             const item = history.find(h => h.id === id);
 
@@ -2137,8 +2180,13 @@
                     }
                 });
 
-                // 図を再生成
-                visualize();
+                // 図を再生成（復元時は履歴を重複保存しない）
+                isRestoringFromHistory = true;
+                try {
+                    await visualize();
+                } finally {
+                    isRestoringFromHistory = false;
+                }
 
                 showToast('📚 履歴から復元しました', 'success');
             }
@@ -2232,9 +2280,9 @@
                 document.getElementById('zoomControls').classList.add('show');
                 showToast('✅ 図の生成に成功しました！', 'success');
 
-                // 履歴に保存
+                // 履歴に保存（履歴からの復元時は重複保存しない）
                 const svgElement = document.querySelector('.output-area svg');
-                if (svgElement) {
+                if (svgElement && !isRestoringFromHistory) {
                     const svgContent = svgElement.outerHTML;
                     saveToHistory(input, mermaidCode, currentDiagramType, svgContent);
                 }
@@ -2468,6 +2516,8 @@
 
         let currentZoom = 1.0;
         let isDragging = false;
+        // 履歴復元による再生成時は履歴を重複保存しないためのフラグ
+        let isRestoringFromHistory = false;
         let startX, startY, scrollLeft, scrollTop;
 
         // タッチジェスチャー用変数
