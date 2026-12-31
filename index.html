@@ -1937,31 +1937,62 @@
 
             const lines = text.split(/[。、\n]/);
             const dataPoints = [];
+            const entries = [];
             let totalPercentage = 0;
 
             lines.forEach(line => {
-                // パーセント表記を検出
-                const percentMatch = line.match(/(\d+(?:\.\d+)?)\s*[%％]/);
-                // コロン区切りの数値を検出
-                const colonNumberMatch = line.match(/[:：]\s*(\d+(?:\.\d+)?)/);
+                // カンマ区切りで複数項目を1行に書けるようにする（例: 製品A 40%, 製品B 30%）
+                // ただし「国内,60%」のように項目名と値の間のカンマでは分割しない
+                // （カンマ直後が数値だけで%まで続く場合は値とみなす。「, 18歳以上 60%」の
+                // ように数字で始まる項目名は分割する）
+                // 桁区切りカンマ（例: 1,000円未満）は退避してから分割し、項目内に復元する
+                const items = line.replace(/(\d),(\d{3})(?!\d)/g, '$1\u0000$2')
+                    .split(/[,，](?!\s*\d+(?:\.\d+)?\s*[%％])/)
+                    .map(part => part.replace(/\u0000/g, ','));
+                items.forEach(item => {
+                    // パーセント表記を検出
+                    const percentMatch = item.match(/(\d+(?:\.\d+)?)\s*[%％]/);
+                    // コロン区切りの数値を検出
+                    const colonNumberMatch = item.match(/[:：]\s*(\d+(?:\.\d+)?)/);
 
-                if (percentMatch) {
-                    const value = parseFloat(percentMatch[1]);
-                    const label = sanitizeMermaidText(
-                        line.replace(/\d+(?:\.\d+)?\s*[%％]/, '').trim()
-                    );
-                    if (label && value > 0) {
-                        dataPoints.push({ label, value });
-                        totalPercentage += value;
+                    if (percentMatch) {
+                        const value = parseFloat(percentMatch[1]);
+                        const rawLabel = item.replace(/\d+(?:\.\d+)?\s*[%％]/, '').trim()
+                            .replace(/^[,，]+|[,，]+$/g, '').trim();
+                        // コロンを含む場合は項目名部分を短縮候補にする
+                        // （「売上構成: 製品A」→「製品A」、「製品A:」→「製品A」）
+                        let shortLabel = rawLabel;
+                        if (/[:：]/.test(rawLabel)) {
+                            const parts = rawLabel.split(/[:：]/);
+                            shortLabel = parts[parts.length - 1].trim() || parts[0].trim();
+                        }
+                        if (rawLabel && value > 0) {
+                            entries.push({ rawLabel, shortLabel, value });
+                        }
+                    } else if (colonNumberMatch) {
+                        const value = parseFloat(colonNumberMatch[1]);
+                        const parts = item.split(/[:：]/);
+                        const label = sanitizeMermaidText(parts[0].trim());
+                        if (label && value > 0) {
+                            dataPoints.push({ label, value });
+                            totalPercentage += value;
+                        }
                     }
-                } else if (colonNumberMatch) {
-                    const value = parseFloat(colonNumberMatch[1]);
-                    const parts = line.split(/[:：]/);
-                    const label = sanitizeMermaidText(parts[0].trim());
-                    if (label && value > 0) {
-                        dataPoints.push({ label, value });
-                        totalPercentage += value;
-                    }
+                });
+            });
+
+            // 短縮後のラベルが重複する場合は元のラベルを使う
+            // （「国内: 直販」「海外: 直販」が共に「直販」になり片方が消えるのを防ぐ）
+            const shortLabelCount = {};
+            entries.forEach(e => {
+                shortLabelCount[e.shortLabel] = (shortLabelCount[e.shortLabel] || 0) + 1;
+            });
+            entries.forEach(e => {
+                const useShort = e.shortLabel && shortLabelCount[e.shortLabel] === 1;
+                const label = sanitizeMermaidText(useShort ? e.shortLabel : e.rawLabel);
+                if (label) {
+                    dataPoints.push({ label, value: e.value });
+                    totalPercentage += e.value;
                 }
             });
 
